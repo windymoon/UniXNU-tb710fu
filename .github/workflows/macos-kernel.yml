@@ -109,6 +109,24 @@ jobs:
             # branch, but is no longer advertised as a standalone ref.
             git -C .work/UniXNU/kits/XnuPrelink fetch --unshallow origin main
           git -C .work/UniXNU/kits/XnuPrelink checkout -q "$revision"
+      # The pinned framework's components.toml names newer in-tree drivers and
+      # prelink kit than the recorded gitlinks.  Record those official pins in this
+      # disposable checkout's index so `unixnu fetch` does not reset the submodules.
+      # XnuPrelink uses this device project's stricter, locked prelink revision.
+      - name: Align in-tree component checkouts with the pinned revisions
+        run: |
+          set -euo pipefail
+          git -C .work/UniXNU submodule update --init --depth 1 -- drivers/ArmCpu drivers/ArmDTPlatform drivers/DarwinBoot
+          while read -r path revision; do
+            git -C ".work/UniXNU/$path" fetch --depth 1 origin "$revision"
+            git -C ".work/UniXNU/$path" checkout -q --detach "$revision"
+            git -C .work/UniXNU update-index --cacheinfo "160000,$revision,$path"
+          done <<'PINNED_COMPONENTS'
+          drivers/ArmCpu 93a5030c5d983d0ef90f0fca93879d6e36ad1ba8
+          drivers/ArmDTPlatform 417ff95d6a6e8607ddea9309ec45c3bfd4a67c60
+          drivers/DarwinBoot 3c75734014cdab0acd9541e88057b7606ee7ae08
+          kits/XnuPrelink c9082c97af3e5445dbce5e1739d24dfa225c0042
+          PINNED_COMPONENTS
       # No restore-keys: an object tree produced by a different patch series must never
       # be reused, and the key is the whole input manifest.  Each cache is independent so
       # a patch edit only costs the XNU compile and keeps the pinned source checkouts.
